@@ -15,8 +15,8 @@
 </head>
 <body>
   <div class="stage">
-    <canvas id="c" width="192" height="120"></canvas>
-    <div class="cap">circling birdies FX · drop over any head · transparent</div>
+    <canvas id="c" width="256" height="168"></canvas>
+    <div class="cap">circling birdies FX · front + back layers · transparent</div>
   </div>
 
 <script>
@@ -25,7 +25,7 @@
    big/bright, far = small/dim), while curved SWISH speed-lines sweep around,
    drawing ON then OFF. Transparent centre so it drops over any character's head.
    Seamless loop. 192x120 virtual canvas, integer-scaled, no smoothing. */
-const W=192, H=120;
+const W=256, H=168;
 const buf=new Uint8ClampedArray(W*H*4);
 function clearT(){ buf.fill(0); }
 function putA(x,y,c,a){ x|=0;y|=0; if(x<0||y<0||x>=W||y>=H)return; a=(a===undefined?1:a); if(a<=0)return;
@@ -45,7 +45,7 @@ function line(x0,y0,x1,y1,c,a,th){ x0=Math.round(x0);y0=Math.round(y0);x1=Math.r
 const smooth=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
 
 /* ---- orbit geometry (tilted ellipse) ---- */
-const OCX=96, OCY=60, RX=76, RY=27, TILT=-0.12, cT=Math.cos(TILT), sT=Math.sin(TILT);
+const OCX=128, OCY=84, RX=80, RY=29, TILT=-0.12, cT=Math.cos(TILT), sT=Math.sin(TILT);
 function orbit(th,rx,ry){ const ex=rx*Math.cos(th), ey=ry*Math.sin(th);
   return [OCX + ex*cT - ey*sT, OCY + ex*sT + ey*cT]; }
 
@@ -78,13 +78,15 @@ const ITEMS=[
   {t:'bird',b:0.76,ph:0.6},{t:'star',b:0.84,sz:4.6,tw:0.9},{t:'swirl',b:0.92},
 ];
 const ORB=1, FLAPS=7;
-// tiny twinkle dust at fixed spots near the ring
+// tiny twinkle dust at fixed spots near the ring (kept close so nothing flies off-frame)
 const DUST=[]; (function(){ let s=99; const rnd=()=>{s=(s*16807)%2147483647; return s/2147483647;};
-  for(let i=0;i<10;i++) DUST.push({b:rnd(), rm:1.15+rnd()*0.35, tw:rnd(), sz:1.4+rnd()*1.6}); })();
+  for(let i=0;i<10;i++) DUST.push({b:rnd(), rm:1.0+rnd()*0.14, tw:rnd(), sz:1.4+rnd()*1.6}); })();
 
-function drawItem(it,p,front){
-  const th=it.b*2*Math.PI + p*ORB*2*Math.PI, s=Math.sin(th);
-  if(front!==(s>=0)) return;
+// layer: 'both' | 'front' | 'back'; near pass draws the s>=0 half on top
+function layerOK(layer,isFront){ return layer==='both' || (layer==='front')===isFront; }
+function drawItem(it,p,layer,nearPass){
+  const th=it.b*2*Math.PI + p*ORB*2*Math.PI, s=Math.sin(th), isFront=(s>=0);
+  if(nearPass!==isFront) return; if(!layerOK(layer,isFront)) return;
   const [x,y]=orbit(th,RX,RY);
   const depth=0.55+0.45*(s*0.5+0.5), bright=0.60+0.40*(s*0.5+0.5);
   if(it.t==='bird'){ const flap=0.5+0.5*Math.sin(2*Math.PI*(p*FLAPS+it.ph)); bird(x,y,depth*1.18,flap,(-Math.sin(th))<0,bright); }
@@ -95,12 +97,12 @@ function drawItem(it,p,front){
 
 /* ---- SWISH speed-lines: an arc that draws ON then sweeps OFF around the ring -- */
 const SWISHES=[
-  {rx:80,ry:31,span:2.5,rot: 1,phase:0.00,cyc:1,w:2.0,al:0.55},
-  {rx:66,ry:20,span:2.1,rot:-1,phase:0.42,cyc:1,w:2.0,al:0.5 },
-  {rx:88,ry:35,span:1.8,rot: 1,phase:0.70,cyc:2,w:1.5,al:0.45},
-  {rx:58,ry:16,span:2.7,rot:-1,phase:0.22,cyc:1,w:1.5,al:0.45},
+  {rx:84,ry:33,span:2.5,rot: 1,phase:0.00,cyc:1,w:2.0,al:0.55},
+  {rx:70,ry:22,span:2.1,rot:-1,phase:0.42,cyc:1,w:2.0,al:0.5 },
+  {rx:92,ry:37,span:1.8,rot: 1,phase:0.70,cyc:2,w:1.5,al:0.45},
+  {rx:62,ry:18,span:2.7,rot:-1,phase:0.22,cyc:1,w:1.5,al:0.45},
 ];
-function drawSwish(cfg,p){
+function drawSwish(cfg,p,layer){
   const c=((p*cfg.cyc+cfg.phase)%1+1)%1;
   let tail,head;
   if(c<0.5){ head=smooth(c/0.5); tail=0; } else { head=1; tail=smooth((c-0.5)/0.5); } // draw on, then off
@@ -109,6 +111,7 @@ function drawSwish(cfg,p){
   const u0=cfg.base!==undefined?cfg.base:0, rot=u0 + p*cfg.rot*2*Math.PI;   // whole stroke sweeps around
   const N=Math.max(10,Math.round((head-tail)*cfg.span*46));
   for(let i=0;i<=N;i++){ const t=tail+(head-tail)*i/N, u=rot + t*cfg.span;
+    if(!layerOK(layer, Math.sin(u)>=0)) continue;             // split the stroke front/back by depth
     const [x,y]=orbit(u,cfg.rx,cfg.ry);
     const headF=smooth((t-tail)/0.16), tipF=1+1.3*smooth((t-(head-0.14))/0.14);  // faded tail, bright leading tip
     const a=cfg.al*fade*headF*Math.min(1.7,tipF);
@@ -117,13 +120,14 @@ function drawSwish(cfg,p){
   }
 }
 
-function render(p){
-  clearT();
-  for(const cf of SWISHES) drawSwish(cf,p);                   // speed-lines (behind)
-  for(const d of DUST){ const th=d.b*2*Math.PI + p*ORB*2*Math.PI, [x,y]=orbit(th,RX*d.rm,RY*d.rm);
+function render(p,layer){
+  layer=layer||'both'; clearT();
+  for(const cf of SWISHES) drawSwish(cf,p,layer);             // speed-lines
+  for(const d of DUST){ const th=d.b*2*Math.PI + p*ORB*2*Math.PI, s=Math.sin(th);
+    if(!layerOK(layer, s>=0)) continue; const [x,y]=orbit(th,RX*d.rm,RY*d.rm);
     const tw=0.5+0.5*Math.sin(2*Math.PI*(p*5+d.tw)); star(x,y,d.sz*(0.6+0.4*tw),0.5*tw+0.15); }
-  for(const it of ITEMS) drawItem(it,p,false);                // far half
-  for(const it of ITEMS) drawItem(it,p,true);                 // near half
+  for(const it of ITEMS) drawItem(it,p,layer,false);          // far half
+  for(const it of ITEMS) drawItem(it,p,layer,true);           // near half
   return buf;
 }
 
