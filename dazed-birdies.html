@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dazed — Circling Birdies | pixel-art-meta</title>
+<style>
+  html,body{margin:0;height:100%;background:#0c0c14;display:flex;align-items:center;justify-content:center;
+    font:12px ui-monospace,Menlo,Consolas,monospace;color:#9aa;}
+  .stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+  canvas{ image-rendering:pixelated; image-rendering:crisp-edges;
+    height:88vh; width:auto; max-width:94vw; background:#12121c; border-radius:6px; }
+  .cap{letter-spacing:3px;font-size:11px;opacity:.7;text-transform:uppercase}
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="c" width="180" height="172"></canvas>
+    <div class="cap">dazed · circling birdies &amp; stars · transparent</div>
+  </div>
+
+<script>
+/* Classic cartoon "seeing stars & birdies": a dizzy critter with swirly eyes,
+   rosy cheeks and a bandaged bump, while little birds and twinkling stars orbit
+   its head on a perspective ellipse — passing BEHIND the head (top, smaller/dim)
+   and IN FRONT (bottom, bigger/bright) for real depth. Head wobbles woozily.
+   Seamless loop, transparent. 180x172 virtual canvas, integer-scaled, no smoothing. */
+const W=180, H=172;
+const buf=new Uint8ClampedArray(W*H*4);
+function clearT(){ buf.fill(0); }
+function putA(x,y,c,a){ x|=0;y|=0; if(x<0||y<0||x>=W||y>=H)return; a=(a===undefined?1:a); if(a<=0)return;
+  const i=(y*W+x)*4, da=buf[i+3]/255, oa=a+da*(1-a); if(oa<=0)return; const k=a/oa;
+  buf[i]=buf[i]*(1-k)+c[0]*k; buf[i+1]=buf[i+1]*(1-k)+c[1]*k; buf[i+2]=buf[i+2]*(1-k)+c[2]*k; buf[i+3]=oa*255; }
+
+/* ---- palette (cartoon) ---- */
+const INK=[38,28,44], SKIN=[232,192,142], SKSH=[198,150,102], SKLT=[248,218,172],
+      CHEEK=[242,138,128], BUMP=[244,210,168], BAND=[250,244,232],
+      BLU=[66,150,236], BLUL=[158,208,255], BEAK=[255,176,54],
+      STAR=[255,224,78], STARC=[255,255,224], WHT=[255,255,255], BLK=[32,26,38], PINK=[238,120,140];
+
+/* ---- primitives ---- */
+function disk(cx,cy,r,c,a){ const R=Math.ceil(r); for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+  if(dx*dx+dy*dy<=r*r) putA(cx+dx,cy+dy,c,a); } }
+function ring(cx,cy,r,c,a){ const R=Math.ceil(r); for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+  const d=Math.sqrt(dx*dx+dy*dy); if(d<=r&&d>r-1.5) putA(cx+dx,cy+dy,c,a); } }
+function line(x0,y0,x1,y1,c,a,th){ x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  let dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy; const r=(th||1)/2;
+  for(;;){ if(r<=0.6) putA(x0,y0,c,a); else disk(x0,y0,r,c,a); if(x0===x1&&y0===y1)break;
+    const e2=2*err; if(e2>-dy){err-=dy;x0+=sx;} if(e2<dx){err+=dx;y0+=sy;} } }
+// filled circle with 1px ink outline
+function blob(cx,cy,r,c){ disk(cx,cy,r+1,INK,1); disk(cx,cy,r,c,1); }
+
+/* ---- star (4-point twinkle) ---- */
+function star(cx,cy,size,a){ if(size<1)return; const L=size, D=size*0.5;
+  for(let t=L;t>=0;t--){ const f=1-t/(L+1); const c = t<L*0.35?STARC:STAR;
+    putA(cx+t,cy,c,a*f); putA(cx-t,cy,c,a*f); putA(cx,cy+t,c,a*f); putA(cx,cy-t,c,a*f); }
+  for(let t=D;t>=1;t--){ const f=0.7*(1-t/(D+1));
+    putA(cx+t,cy+t,STAR,a*f); putA(cx-t,cy-t,STAR,a*f); putA(cx+t,cy-t,STAR,a*f); putA(cx-t,cy+t,STAR,a*f); }
+  disk(cx,cy,Math.max(0.6,size*0.28),STARC,a);
+}
+
+/* ---- little bird (upright seagull, flapping) ---- */
+function bird(cx,cy,sc,flap,faceLeft,a){
+  const w=Math.max(3,sc*6.5), hh=(0.15+0.85*flap)*sc*4.2, th=sc>0.8?2:1, dir=faceLeft?-1:1;
+  // two gull wings: up to mid then out to tip
+  line(cx,cy, cx-w*0.48,cy-hh, BLU,a,th); line(cx-w*0.48,cy-hh, cx-w,cy-hh*0.18, BLU,a,th);
+  line(cx,cy, cx+w*0.48,cy-hh, BLU,a,th); line(cx+w*0.48,cy-hh, cx+w,cy-hh*0.18, BLU,a,th);
+  disk(cx,cy,Math.max(1,sc*1.5),BLU,a);                      // body
+  disk(cx+dir*sc*1.3, cy-sc*0.6, Math.max(0.8,sc*1.0),BLU,a); // head
+  putA(cx+dir*sc*2.6, cy-sc*0.6, BEAK, a);                    // beak
+  putA(cx+dir*sc*1.3, cy-sc*1.1, BLUL, a*0.9);                // little highlight
+}
+
+/* ---- dizzy critter head ---- */
+function head(cx,cy,tilt){
+  const r=32;
+  // ears
+  blob(cx-r*0.72, cy-r*0.72, 10, SKIN); disk(cx-r*0.72,cy-r*0.72,5,SKSH,1);
+  blob(cx+r*0.72, cy-r*0.72, 10, SKIN); disk(cx+r*0.72,cy-r*0.72,5,SKSH,1);
+  // face
+  blob(cx,cy,r,SKIN);
+  disk(cx-r*0.4, cy+r*0.3, r*0.7, SKLT, 0.35);               // soft light
+  disk(cx+r*0.5, cy+r*0.45, r*0.55, SKSH, 0.30);             // soft shade
+  // rosy cheeks
+  disk(cx-16, cy+9, 6, CHEEK, 0.75); disk(cx+16, cy+9, 6, CHEEK, 0.75);
+  // swirly dizzy eyes
+  for(const ex of [cx-12, cx+12]){ const ey=cy-3;
+    blob(ex,ey,8,WHT);                                       // eye white
+    let px=ex, py=ey;                                        // spiral swirl
+    for(let ang=0; ang<Math.PI*3.4; ang+=0.3){ const rr=ang*0.62; const nx=ex+Math.cos(ang+ (ex<cx?0:0))*rr, ny=ey+Math.sin(ang)*rr;
+      line(px,py,nx,ny,BLK,0.9,1.4); px=nx; py=ny; }
+  }
+  // woozy open mouth
+  disk(cx, cy+19, 6.5, INK, 1); disk(cx, cy+19, 5.2, [120,40,55], 1);
+  disk(cx, cy+22, 3.2, PINK, 1);                             // tongue
+  disk(cx-2, cy+16, 2.2, [150,60,70],1);
+  // bandaged bump on top
+  const bx=cx+6, by=cy-r-4;
+  disk(bx,by,7,INK,1); disk(bx,by,6,BUMP,1); disk(bx-2,by-2,2.4,SKLT,0.8);
+  line(bx-6,by-1, bx+6,by+1, BAND,1,5); line(bx-1,by-6, bx+1,by+6, BAND,1,5);
+  line(bx-5,by, bx+5,by+1, SKSH,0.5,1); line(bx,by-5, bx+1,by+5, SKSH,0.5,1); // bandage seams (cross)
+}
+
+/* ---- orbit layout ---- */
+const OCX=90, OCY=80, RX=71, RY=25, TILT=-0.14;
+const ITEMS=[ {t:'bird',b:0.00,fl:0,ph:0.0}, {t:'star',b:0.14,sz:5.5,tw:0.3},
+  {t:'bird',b:0.30,fl:0.5,ph:0.3}, {t:'star',b:0.45,sz:4.5,tw:0.7},
+  {t:'bird',b:0.60,fl:0.2,ph:0.6}, {t:'star',b:0.74,sz:6.0,tw:0.1},
+  {t:'star',b:0.88,sz:4.0,tw:0.9} ];
+const ORB=1, FLAPS=7, cT=Math.cos(TILT), sT=Math.sin(TILT);
+function orbit(th){ const ex=RX*Math.cos(th), ey=RY*Math.sin(th);
+  return [OCX + ex*cT - ey*sT, OCY + ex*sT + ey*cT]; }
+
+function drawItem(it,p,front){
+  const th = it.b*2*Math.PI + p*ORB*2*Math.PI;
+  const s = Math.sin(th);
+  if(front !== (s>=0)) return;
+  const [x,y]=orbit(th);
+  const depth = 0.55 + 0.45*(s*0.5+0.5);                      // back small, front big
+  const bright = 0.58 + 0.42*(s*0.5+0.5);
+  if(it.t==='bird'){ const flap=0.5+0.5*Math.sin(2*Math.PI*(p*FLAPS+it.ph));
+    const faceLeft = (-Math.sin(th))<0;                       // face along travel direction
+    bird(x,y, depth*1.18, flap, faceLeft, bright);
+  } else { const tw=0.6+0.4*Math.sin(2*Math.PI*(p*4+it.tw)); star(x,y, it.sz*depth*tw, bright*tw+0.2); }
+}
+
+function render(p){
+  clearT();
+  const wob=Math.sin(2*Math.PI*p*2)*2, wob2=Math.sin(2*Math.PI*p*2+1)*1.4;
+  // faint swirl trail ring (motion blur feel)
+  for(let a=0;a<Math.PI*2;a+=0.1){ const [x,y]=orbit(a);
+    putA(x,y, BLUL, 0.05 + 0.045*Math.sin(a*3 - p*2*Math.PI*ORB)); }
+  for(const it of ITEMS) drawItem(it,p,false);               // BACK items (behind head)
+  head(OCX+wob, 112+wob2, 0);                                 // the dazed head
+  for(const it of ITEMS) drawItem(it,p,true);                // FRONT items (over head)
+  return buf;
+}
+
+if(typeof document!=='undefined'){
+  const cvs=document.getElementById('c'); const ctx=cvs.getContext('2d'); ctx.imageSmoothingEnabled=false;
+  const LOOP=2.4; let t0=0;
+  function frame(ts){ if(!t0)t0=ts; const p=(((ts-t0)*0.001)%LOOP)/LOOP;
+    ctx.putImageData(new ImageData(render(p),W,H),0,0); requestAnimationFrame(frame); }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
