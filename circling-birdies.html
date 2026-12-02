@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Circling Birdies FX | pixel-art-meta</title>
+<style>
+  html,body{margin:0;height:100%;background:#0c0c14;display:flex;align-items:center;justify-content:center;
+    font:12px ui-monospace,Menlo,Consolas,monospace;color:#9aa;}
+  .stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+  canvas{ image-rendering:pixelated; image-rendering:crisp-edges;
+    width:min(94vw,1000px); height:auto; background:#15151f; border-radius:6px; }
+  .cap{letter-spacing:3px;font-size:11px;opacity:.7;text-transform:uppercase}
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="c" width="192" height="120"></canvas>
+    <div class="cap">circling birdies FX · drop over any head · transparent</div>
+  </div>
+
+<script>
+/* The "seeing stars & birdies" FX only — no character. Birds, stars, tweet-notes
+   and dizzy swirls orbit an empty centre on a tilted perspective ellipse (near =
+   big/bright, far = small/dim), while curved SWISH speed-lines sweep around,
+   drawing ON then OFF. Transparent centre so it drops over any character's head.
+   Seamless loop. 192x120 virtual canvas, integer-scaled, no smoothing. */
+const W=192, H=120;
+const buf=new Uint8ClampedArray(W*H*4);
+function clearT(){ buf.fill(0); }
+function putA(x,y,c,a){ x|=0;y|=0; if(x<0||y<0||x>=W||y>=H)return; a=(a===undefined?1:a); if(a<=0)return;
+  const i=(y*W+x)*4, da=buf[i+3]/255, oa=a+da*(1-a); if(oa<=0)return; const k=a/oa;
+  buf[i]=buf[i]*(1-k)+c[0]*k; buf[i+1]=buf[i+1]*(1-k)+c[1]*k; buf[i+2]=buf[i+2]*(1-k)+c[2]*k; buf[i+3]=oa*255; }
+
+const INK=[38,28,44], BLU=[66,150,236], BLUL=[158,208,255], BEAK=[255,176,54],
+      STAR=[255,224,78], STARC=[255,255,224], WHT=[255,255,255],
+      NOTE=[230,120,220], NOTEL=[255,190,250], SWISH=[196,228,255];
+
+function disk(cx,cy,r,c,a){ const R=Math.ceil(r); for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+  if(dx*dx+dy*dy<=r*r) putA(cx+dx,cy+dy,c,a); } }
+function line(x0,y0,x1,y1,c,a,th){ x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);
+  let dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy; const r=(th||1)/2;
+  for(;;){ if(r<=0.6) putA(x0,y0,c,a); else disk(x0,y0,r,c,a); if(x0===x1&&y0===y1)break;
+    const e2=2*err; if(e2>-dy){err-=dy;x0+=sx;} if(e2<dx){err+=dx;y0+=sy;} } }
+const smooth=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
+
+/* ---- orbit geometry (tilted ellipse) ---- */
+const OCX=96, OCY=60, RX=76, RY=27, TILT=-0.12, cT=Math.cos(TILT), sT=Math.sin(TILT);
+function orbit(th,rx,ry){ const ex=rx*Math.cos(th), ey=ry*Math.sin(th);
+  return [OCX + ex*cT - ey*sT, OCY + ex*sT + ey*cT]; }
+
+/* ---- sprites ---- */
+function star(cx,cy,size,a){ if(size<1)return; const L=size, D=size*0.5;
+  for(let t=L;t>=0;t--){ const f=1-t/(L+1), c=t<L*0.35?STARC:STAR;
+    putA(cx+t,cy,c,a*f); putA(cx-t,cy,c,a*f); putA(cx,cy+t,c,a*f); putA(cx,cy-t,c,a*f); }
+  for(let t=D;t>=1;t--){ const f=0.7*(1-t/(D+1));
+    putA(cx+t,cy+t,STAR,a*f); putA(cx-t,cy-t,STAR,a*f); putA(cx+t,cy-t,STAR,a*f); putA(cx-t,cy+t,STAR,a*f); }
+  disk(cx,cy,Math.max(0.6,size*0.28),STARC,a); }
+function bird(cx,cy,sc,flap,faceLeft,a){
+  const w=Math.max(3,sc*6.5), hh=(0.15+0.85*flap)*sc*4.2, th=sc>0.8?2:1, dir=faceLeft?-1:1;
+  line(cx,cy,cx-w*0.48,cy-hh,BLU,a,th); line(cx-w*0.48,cy-hh,cx-w,cy-hh*0.18,BLU,a,th);
+  line(cx,cy,cx+w*0.48,cy-hh,BLU,a,th); line(cx+w*0.48,cy-hh,cx+w,cy-hh*0.18,BLU,a,th);
+  disk(cx,cy,Math.max(1,sc*1.5),BLU,a); disk(cx+dir*sc*1.3,cy-sc*0.6,Math.max(0.8,sc*1.0),BLU,a);
+  putA(cx+dir*sc*2.6,cy-sc*0.6,BEAK,a); putA(cx+dir*sc*1.3,cy-sc*1.1,BLUL,a*0.9); }
+function note(cx,cy,sc,a){ const r=Math.max(1.4,sc*2.0), sx=cx+r, top=cy-sc*7;
+  line(sx,top,sx,cy,NOTE,a,sc>0.8?2:1);                       // stem
+  line(sx,top,sx+sc*2.6,top+sc*2.2,NOTE,a,sc>0.8?2:1);        // flag
+  disk(cx,cy,r,NOTE,a); disk(cx-r*0.4,cy-r*0.4,Math.max(0.6,r*0.4),NOTEL,a); }
+function swirl(cx,cy,sc,a){ let px=cx,py=cy;                   // dizzy spiral symbol
+  for(let ang=0;ang<Math.PI*3.2;ang+=0.4){ const rr=ang*0.5*sc, nx=cx+Math.cos(ang)*rr, ny=cy+Math.sin(ang)*rr;
+    line(px,py,nx,ny,BLUL,a,1.4); px=nx; py=ny; } }
+
+/* ---- orbiting elements (more variety) ---- */
+const ITEMS=[
+  {t:'bird',b:0.00,ph:0.0},{t:'star',b:0.09,sz:5.5,tw:0.3},{t:'note',b:0.17},
+  {t:'bird',b:0.26,ph:0.4},{t:'star',b:0.35,sz:4.3,tw:0.7},{t:'swirl',b:0.43},
+  {t:'bird',b:0.52,ph:0.2},{t:'star',b:0.60,sz:6.0,tw:0.1},{t:'note',b:0.68},
+  {t:'bird',b:0.76,ph:0.6},{t:'star',b:0.84,sz:4.6,tw:0.9},{t:'swirl',b:0.92},
+];
+const ORB=1, FLAPS=7;
+// tiny twinkle dust at fixed spots near the ring
+const DUST=[]; (function(){ let s=99; const rnd=()=>{s=(s*16807)%2147483647; return s/2147483647;};
+  for(let i=0;i<10;i++) DUST.push({b:rnd(), rm:1.15+rnd()*0.35, tw:rnd(), sz:1.4+rnd()*1.6}); })();
+
+function drawItem(it,p,front){
+  const th=it.b*2*Math.PI + p*ORB*2*Math.PI, s=Math.sin(th);
+  if(front!==(s>=0)) return;
+  const [x,y]=orbit(th,RX,RY);
+  const depth=0.55+0.45*(s*0.5+0.5), bright=0.60+0.40*(s*0.5+0.5);
+  if(it.t==='bird'){ const flap=0.5+0.5*Math.sin(2*Math.PI*(p*FLAPS+it.ph)); bird(x,y,depth*1.18,flap,(-Math.sin(th))<0,bright); }
+  else if(it.t==='star'){ const tw=0.6+0.4*Math.sin(2*Math.PI*(p*4+it.tw)); star(x,y,it.sz*depth*tw,bright*tw+0.2); }
+  else if(it.t==='note'){ note(x,y,depth*1.0,bright); }
+  else { swirl(x,y,depth*1.1, bright*0.8); }
+}
+
+/* ---- SWISH speed-lines: an arc that draws ON then sweeps OFF around the ring -- */
+const SWISHES=[
+  {rx:80,ry:31,span:2.5,rot: 1,phase:0.00,cyc:1,w:2.0,al:0.55},
+  {rx:66,ry:20,span:2.1,rot:-1,phase:0.42,cyc:1,w:2.0,al:0.5 },
+  {rx:88,ry:35,span:1.8,rot: 1,phase:0.70,cyc:2,w:1.5,al:0.45},
+  {rx:58,ry:16,span:2.7,rot:-1,phase:0.22,cyc:1,w:1.5,al:0.45},
+];
+function drawSwish(cfg,p){
+  const c=((p*cfg.cyc+cfg.phase)%1+1)%1;
+  let tail,head;
+  if(c<0.5){ head=smooth(c/0.5); tail=0; } else { head=1; tail=smooth((c-0.5)/0.5); } // draw on, then off
+  if(head-tail<=0.001) return;
+  const fade=smooth(Math.min(c,1-c)/0.12);                    // fade in/out at the extremes
+  const u0=cfg.base!==undefined?cfg.base:0, rot=u0 + p*cfg.rot*2*Math.PI;   // whole stroke sweeps around
+  const N=Math.max(10,Math.round((head-tail)*cfg.span*46));
+  for(let i=0;i<=N;i++){ const t=tail+(head-tail)*i/N, u=rot + t*cfg.span;
+    const [x,y]=orbit(u,cfg.rx,cfg.ry);
+    const headF=smooth((t-tail)/0.16), tipF=1+1.3*smooth((t-(head-0.14))/0.14);  // faded tail, bright leading tip
+    const a=cfg.al*fade*headF*Math.min(1.7,tipF);
+    disk(x,y,cfg.w/2+(tipF>1.4?0.4:0), tipF>1.4?WHT:SWISH, a);
+    if(tipF>1.4) disk(x,y,cfg.w/2+0.8, WHT, a*0.5);
+  }
+}
+
+function render(p){
+  clearT();
+  for(const cf of SWISHES) drawSwish(cf,p);                   // speed-lines (behind)
+  for(const d of DUST){ const th=d.b*2*Math.PI + p*ORB*2*Math.PI, [x,y]=orbit(th,RX*d.rm,RY*d.rm);
+    const tw=0.5+0.5*Math.sin(2*Math.PI*(p*5+d.tw)); star(x,y,d.sz*(0.6+0.4*tw),0.5*tw+0.15); }
+  for(const it of ITEMS) drawItem(it,p,false);                // far half
+  for(const it of ITEMS) drawItem(it,p,true);                 // near half
+  return buf;
+}
+
+if(typeof document!=='undefined'){
+  const cvs=document.getElementById('c'); const ctx=cvs.getContext('2d'); ctx.imageSmoothingEnabled=false;
+  const LOOP=2.4; let t0=0;
+  function frame(ts){ if(!t0)t0=ts; const p=(((ts-t0)*0.001)%LOOP)/LOOP;
+    ctx.putImageData(new ImageData(render(p),W,H),0,0); requestAnimationFrame(frame); }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
